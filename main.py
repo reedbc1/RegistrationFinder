@@ -12,6 +12,7 @@ import requests
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# Create filepath constants for easy reference.
 PROJECT_DIR = Path(__file__).resolve().parent
 DATA_PATH = PROJECT_DIR / "data"
 OC_PATH = DATA_PATH / "OtherCounties.csv"
@@ -45,6 +46,7 @@ def get_municipal_set():
         return municipal_set
 
 
+# Variables for membership testing.
 oc_list = get_oc_list()
 oc_dict = get_oc_dict(oc_list)
 municipal_set = get_municipal_set()
@@ -226,8 +228,9 @@ def arcgis_county(lng: float, lat: float) -> str:
 
 def check_county(county: str) -> list[str] | None:
     """
-    Check for status for counties other
-    than St. Louis County and Jefferson County
+    Check for counties with reciprocal or non-resident
+    patron codes. Does not include St. Louis County and 
+    Jefferson County.
     Returns [geo_code, patron_code]
     """
 
@@ -285,7 +288,6 @@ def slc_libs(lng: float, lat: float, county: str) -> list[str] | None:
             library_format: list = list(map(str.capitalize, library.split(" ")))
             library: str = " ".join(library_format)
             geo_code: str = library
-
         else:
             raise ValueError(
                 "Library not St. Louis County or found in set of municipal libraries."
