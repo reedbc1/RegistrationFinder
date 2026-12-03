@@ -19,6 +19,7 @@ MUNICIPAL_PATH = DATA_PATH / "MunicipalLibraries.json"
 
 
 def get_oc_list():
+    """Get list of dictionaries from OtherCounties.csv."""
     oc_list = []
     with open(OC_PATH) as csvfile:
         reader = csv.DictReader(csvfile)
@@ -27,6 +28,7 @@ def get_oc_list():
 
 
 def get_oc_dict(oc_list):
+    """Convert oc_list into a dictionary where the keys are counties."""
     oc_dict = {}
     for item in oc_list:
         county = item["County"].lower()
@@ -36,6 +38,7 @@ def get_oc_dict(oc_list):
 
 
 def get_municipal_set():
+    """Create set of municipal libraries for membership testing."""
     with open(MUNICIPAL_PATH) as f:
         municipal_list = json.load(f)
         municipal_set = {k.lower() for k in municipal_list}
@@ -88,6 +91,7 @@ def retry(max_attempts=3, delay=1, backoff=1, exceptions=(Exception,)):
 
 
 def get_gmaps_client():
+    """Initialize Google Maps client."""
     api_key = os.getenv("GOOGLE_MAPS_API_KEY")
     gmaps = googlemaps.Client(key=api_key)
     return gmaps
