@@ -7,20 +7,31 @@ Run all commands from the project directory (.../RegistrationFinder).
 ### Step 1. Create virtual environment  
 Open a terminal and run the following command.
 
-    python -m venv .venv 
+```powershell
+python -m venv .venv
+```
 
 ### Step 2. Open virtual environment  
 For **Linux**, run the following in a bash terminal.
 
-    source .venv/bin/activate 
+```bash
+source .venv/bin/activate
+```
 
 For **Windows**, run the following in PowerShell.
 
-    .venv\Scripts\Activate.ps1
+```powershell
+.venv\Scripts\Activate.ps1
+```
 
-### Step 3. Install dependencies located in requirements.txt  
+### Step 3. Install dependencies located in requirements.txt 
 
-    pip install -r requirements.txt
+Run two commands to install both general dependencies and dependencies specifically for the development environment.
+
+```bash
+pip install -r requirements.txt
+pip install -r requirements-dev.txt
+```
 
 For more details about using venv, [click here](https://docs.python.org/3/library/venv.html#how-venvs-work).
 
@@ -32,25 +43,35 @@ For more details about using venv, [click here](https://docs.python.org/3/librar
 
 ### Run with Flask
 
-    flask --app app run
+```bash
+flask --app app run
+```
 
 ### Run with Gunicorn (Linux Only)
 
-    gunicorn --bind 0.0.0.0:8080 wsgi:app
+```bash
+gunicorn --bind 0.0.0.0:8080 wsgi:app
+```
 
 ## Running tests
 
 ### Run all tests
 
-    python -m unittest discover tests
+```bash
+python -m unittest discover tests
+```
 
 ### Run unit tests only
 
-    python -m unittest tests/test_unit.py
+```bash
+python -m unittest tests/test_unit.py
+```
 
 ### Run integration tests only
 
-    python -m unittest tests/test_integration.py
+```bash
+python -m unittest tests/test_integration.py
+```
 
 ## Cleaning up git branches
 After deleting a branch (after it has been successfully merged, for example), 
