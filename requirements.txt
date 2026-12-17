@@ -43,7 +43,7 @@ requests==2.34.2
     # via
     #   -r requirements.in
     #   googlemaps
-urllib3==2.8.0
+urllib3==2.8.1
     # via requests
 werkzeug==3.1.9
     # via flask
