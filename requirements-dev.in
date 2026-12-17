@@ -1,4 +1,5 @@
 -c requirements.txt
 
 ruff
+pip-audit
 pip-tools
