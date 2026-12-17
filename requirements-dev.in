@@ -3,3 +3,4 @@
 ruff
 pip-audit
 pip-tools
+pipdeptree
