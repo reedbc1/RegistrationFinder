@@ -86,7 +86,14 @@ are identical to the remote branches.
 
 1. Delete the desired branch on GitHub
 2. To remove the branch from the remote, run `git fetch --prune`
-3. To remove the branch locally, run `git branch -d your_branch_name_here`  
+3. To delete the branch locally, run `git branch -d your_branch_name_here`  
+
+**Note**: After merging a branch on GitHub into the main branch, you must pull changes into the main branch locally before you can delete the merged branch locally. For example:
+
+```bash
+git switch main
+git pull
+```
 
 **DO NOT delete the main branch from GitHub**.   
 Other branches with new commits/features that you would like the app to use 
