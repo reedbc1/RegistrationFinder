@@ -92,7 +92,7 @@ are identical to the remote branches.
 
 ```bash
 git switch main
-git pull
+git pull origin main
 ```
 
 **DO NOT delete the main branch from GitHub**.   
