@@ -200,30 +200,53 @@ def arcgis_request(lng: float, lat: float):
     return response
 
 
+def validate_arcgis_response(response: requests.Response, field_name: str) -> str:
+    """Return the first feature's required text field, or raise ValueError.
+
+    Callers check the HTTP status before calling this function. A successful
+    HTTP status alone does not guarantee usable ArcGIS query results.
+    """
+    try:
+        data = response.json()
+    except requests.exceptions.JSONDecodeError as e:
+        raise ValueError("ArcGIS response did not return valid JSON.") from e
+
+    if not isinstance(data, dict):
+        raise ValueError("ArcGIS response must be a JSON object.")
+
+    # ArcGIS can report an application error inside an HTTP 200 response.
+    if "error" in data:
+        raise ValueError(f"ArcGIS lookup failed: {data['error']}")
+
+    features = data.get("features")
+    if not isinstance(features, list) or not features:
+        raise ValueError("ArcGIS response must contain a nonempty features list.")
+    if not all(isinstance(feature, dict) for feature in features):
+        raise ValueError("ArcGIS features must be JSON objects.")
+
+    # All three lookups use the first matching feature, as before.
+    attributes = features[0].get("attributes")
+    if not isinstance(attributes, dict):
+        raise ValueError("ArcGIS feature must contain an attributes object.")
+
+    value = attributes.get(field_name)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"ArcGIS lookup could not resolve {field_name}.")
+
+    return value.strip()
+
+
 def arcgis_county(lng: float, lat: float) -> str:
     """
-    Returns county_name or raises ValueError("County name not found by function: arcgis_county").
+    Return the county name, or raise ValueError if the response cannot resolve it.
     Example output: St. Louis County
     """
 
     response = arcgis_request(lng, lat)
 
-    try:
-        data: dict = response.json()
-    except requests.exceptions.JSONDecodeError as e:
-        raise ValueError("response did not return valid JSON.") from e
-
-    try:
-        county_name: str = (
-            data.get("features", [{}])[0].get("attributes", {}).get("NAME")
-        )
-        # Capitalize first letter of every word
-        county_name_caps = county_name.title()
-
-        return county_name_caps
-
-    except AttributeError as e:
-        raise ValueError("County name not found by function: arcgis_county") from e
+    county_name = validate_arcgis_response(response, "NAME")
+    # Capitalize first letter of every word.
+    return county_name.title()
 
 
 def check_county(county: str) -> list[str] | None:
@@ -252,6 +275,7 @@ def check_county(county: str) -> list[str] | None:
 def slc_libs(lng: float, lat: float, county: str) -> list[str] | None:
     """
     Checks for library district if county is St. Louis County.
+    Raises ValueError if the response cannot resolve the library district.
     Otherwise, returns None.
     Returns: [geo_code, patron_code, library] | None
     """
@@ -273,11 +297,7 @@ def slc_libs(lng: float, lat: float, county: str) -> list[str] | None:
         response = requests.get(url, params=params, timeout=(3, 10))
         response.raise_for_status()
 
-        data: dict = response.json()
-
-        library: str = (
-            data.get("features", [{}])[0].get("attributes", {}).get("LIBRARY_DISTRICT")
-        )
+        library = validate_arcgis_response(response, "LIBRARY_DISTRICT")
 
         if library.lower() == "st louis county":
             geo_code: str = "St Louis County"
@@ -304,6 +324,7 @@ def slc_libs(lng: float, lat: float, county: str) -> list[str] | None:
 def jeffco_schools(lng: float, lat: float, county: str) -> str | None:
     """
     Checks for school district if county is Jefferson County.
+    Raises ValueError if the response cannot resolve the school district.
     Otherwise, returns None.
     Returns school: str | None
     """
@@ -325,11 +346,7 @@ def jeffco_schools(lng: float, lat: float, county: str) -> str | None:
         response = requests.get(url, params=params, timeout=(3, 10))
         response.raise_for_status()
 
-        data: dict = response.json()
-
-        school: str = data.get("features", [{}])[0].get("attributes", {}).get("Name")
-
-        return school
+        return validate_arcgis_response(response, "Name")
 
     else:
         return None
