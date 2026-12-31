@@ -102,12 +102,3 @@ These tradeoffs balance maintainability, reliability, and operational simplicity
 
 ## Future Improvements
 - Add ArcGIS geocoding API as additional fallback for higher traffic
-- Remove dependency on StLouisCounty.csv to simplify programming decision logic
-
----
-
-## Deployment
-
-The application is deployed and accessible online:
-
-https://registrationfinder.onrender.com/
