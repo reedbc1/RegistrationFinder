@@ -29,12 +29,17 @@ def get_oc_list():
 
 
 def get_oc_dict(oc_list):
-    """Convert oc_list into a dictionary where the keys are counties."""
+    # TODO: Make keys a tuple of county and state.
+    """Convert oc_list into a dictionary where the keys are a tuple of the county and state."""
     oc_dict = {}
     for item in oc_list:
         county = item["County"].lower()
-        del item["County"]
-        oc_dict[county] = item
+        state = item["State"].lower()
+        key = (county, state)
+        oc_dict[key] = item
+        del oc_dict[key]["County"]
+        del oc_dict[key]["State"]
+
     return oc_dict
 
 
@@ -249,7 +254,7 @@ def arcgis_county(lng: float, lat: float) -> str:
     return county_name.title()
 
 
-def check_county(county: str) -> list[str] | None:
+def check_county(county: str, state: str) -> list[str] | None:
     """
     Check for counties with reciprocal or non-resident
     patron codes. Does not include St. Louis County and 
@@ -257,22 +262,24 @@ def check_county(county: str) -> list[str] | None:
     Returns [geo_code, patron_code]
     """
 
-    if county.lower() not in oc_dict:
+    key = (county.lower(), state.lower())
+
+    if key not in oc_dict:
         return None
 
-    county_info = oc_dict.get(county.lower(), {})
+    county_info = oc_dict.get(key, {})
     geo_code = county_info.get("Geographic Code")
     patron_code = county_info.get("Patron Code")
 
     if geo_code is None or patron_code is None:
-        raise ValueError(f"geo_code or patron_code not found for county: {county}")
+        raise ValueError(f"geo_code and/or patron_code not found for key: {key}")
 
     return [geo_code, patron_code]
 
 
 @retry(max_attempts=3, delay=1, backoff=2, exceptions=(requests.exceptions.Timeout, requests.exceptions.ConnectionError,
                                                        requests.exceptions.HTTPError))
-def slc_libs(lng: float, lat: float, county: str) -> list[str] | None:
+def slc_libs(lng: float, lat: float, county: str, state: str) -> list[str] | None:
     """
     Checks for library district if county is St. Louis County.
     Raises ValueError if the response cannot resolve the library district.
@@ -280,7 +287,7 @@ def slc_libs(lng: float, lat: float, county: str) -> list[str] | None:
     Returns: [geo_code, patron_code, library] | None
     """
 
-    if county.lower() == "st. louis county":
+    if county.lower() == "st. louis county" and state.lower() == "mo":
         url: str = "https://services2.arcgis.com/w657bnjzrjguNyOy/ArcGIS/rest/services/AGS_Jurisdictions/FeatureServer/8/query"
 
         params: dict = {
@@ -321,7 +328,7 @@ def slc_libs(lng: float, lat: float, county: str) -> list[str] | None:
 
 @retry(max_attempts=3, delay=1, backoff=2, exceptions=(requests.exceptions.Timeout, requests.exceptions.ConnectionError,
                                                        requests.exceptions.HTTPError))
-def jeffco_schools(lng: float, lat: float, county: str) -> str | None:
+def jeffco_schools(lng: float, lat: float, county: str, state: str) -> str | None:
     """
     Checks for school district if county is Jefferson County.
     Raises ValueError if the response cannot resolve the school district.
@@ -329,7 +336,7 @@ def jeffco_schools(lng: float, lat: float, county: str) -> str | None:
     Returns school: str | None
     """
 
-    if county.lower() == "jefferson county":
+    if county.lower() == "jefferson county" and state.lower() == "mo":
         url: str = "https://services1.arcgis.com/Ur3TPhgM56qvxaar/arcgis/rest/services/Tax_Districts/FeatureServer/0/query"
 
         params: dict = {
@@ -407,7 +414,7 @@ class AddressDetails:
         that has reciprocal or non-resident status. 
         If true, set geo code and patron type and return results.
         """
-        lookup_county: list[str] | None = check_county(self.county)
+        lookup_county: list[str] | None = check_county(self.county, state)
 
         if lookup_county:
             self.geo_code: str = lookup_county[0]
@@ -420,7 +427,7 @@ class AddressDetails:
         If true, find the correct geo code and patron type
         Returns library, geo code, and patron type.
         """
-        lookup_library: list[str] | None = slc_libs(lng, lat, self.county)
+        lookup_library: list[str] | None = slc_libs(lng, lat, self.county, state)
 
         if lookup_library:
             self.geo_code: str = lookup_library[0]
@@ -433,7 +440,7 @@ class AddressDetails:
         Check if address is in Jefferson County.
         If true, set school, geo code, and patron type and return.
         """
-        self.school: str | None = jeffco_schools(lng, lat, self.county)
+        self.school: str | None = jeffco_schools(lng, lat, self.county, state)
 
         if self.school:
             self.geo_code = "Jefferson County"
@@ -449,7 +456,7 @@ class AddressDetails:
         """
         Step 6.
         If address geo code and patron type has not yet been determined, 
-        it is ineligible for a library card.
+        the address is ineligible for a library card.
         """
         self.geo_code: str = "Ineligible"
         self.patron_code: str = "Ineligible"
