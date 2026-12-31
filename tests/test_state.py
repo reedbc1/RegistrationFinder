@@ -35,7 +35,7 @@ class TestState(unittest.TestCase):
             submission = main.AddressDetails()
             result = submission.address_lookup(None, address, zip_code)
 
-        self.assertEqual(result.get("patron_code"), "Non-Resident")
+        self.assertEqual(result.get("patron_code"), "Ineligible")
 
     def test_st_louis_county(self):
         """Test if address in St. Louis County, MN raises an error."""
@@ -57,8 +57,9 @@ class TestState(unittest.TestCase):
             patch("main.requests.get", return_value=district_response),
         ):
             submission = main.AddressDetails()
-            with self.assertRaisesRegex(ValueError, "nonempty features list"):
-                submission.address_lookup(None, "118 5th Ave S", "55708")
+            result = submission.address_lookup(None, "118 5th Ave S", "55708")
+        
+        self.assertEqual(result.get("patron_code"), "Ineligible")
 
     def test_jefferson_county_mississippi(self):
         """Test the Missouri school lookup for a Jefferson County, MS address."""
@@ -82,11 +83,10 @@ class TestState(unittest.TestCase):
             patch("main.requests.get", return_value=school_response) as mock_get,
         ):
             submission = main.AddressDetails()
-            with self.assertRaisesRegex(ValueError, "nonempty features list"):
-                submission.address_lookup(None, address, zip_code)
+            result = submission.address_lookup(None, address, zip_code)
 
-        mock_get.assert_called_once()
-        self.assertIn("/Tax_Districts/", mock_get.call_args.args[0])
+        self.assertEqual(result.get("patron_code"), "Ineligible")
+        mock_get.assert_not_called()
 
 
 if __name__ == "__main__":

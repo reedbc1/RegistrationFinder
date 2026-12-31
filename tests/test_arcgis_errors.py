@@ -41,8 +41,8 @@ class TestArcGISErrors(unittest.TestCase):
         # request; otherwise they return None without examining a response.
         cases = (
             ("arcgis_county", partial(main.arcgis_county, -90.5, 38.3)),
-            ("slc_libs", partial(main.slc_libs, -90.3, 38.5, "St. Louis County")),
-            ("jeffco_schools", partial(main.jeffco_schools, -90.5, 38.3, "Jefferson County")),
+            ("slc_libs", partial(main.slc_libs, -90.3, 38.5, "St. Louis County", "MO")),
+            ("jeffco_schools", partial(main.jeffco_schools, -90.5, 38.3, "Jefferson County", "MO")),
         )
 
         for name, lookup in cases:
@@ -142,9 +142,9 @@ class TestArcGISResponseValidation(unittest.TestCase):
     lookup_cases = (
         ("arcgis_county", partial(main.arcgis_county, -90.5, 38.3), "NAME", "jefferson county",
          "Jefferson County"),
-        ("slc_libs", partial(main.slc_libs, -90.3, 38.5, "St. Louis County"), "LIBRARY_DISTRICT",
+        ("slc_libs", partial(main.slc_libs, -90.3, 38.5, "St. Louis County", "MO"), "LIBRARY_DISTRICT",
          "ST LOUIS COUNTY", ["St Louis County", "Resident", "St. Louis County"]),
-        ("jeffco_schools", partial(main.jeffco_schools, -90.5, 38.3, "Jefferson County"), "Name", "Fox", "Fox"),
+        ("jeffco_schools", partial(main.jeffco_schools, -90.5, 38.3, "Jefferson County", "MO"), "Name", "Fox", "Fox"),
     )
 
     def test_malformed_responses_raise_value_error(self):
@@ -211,8 +211,8 @@ class TestArcGISResponseValidation(unittest.TestCase):
     def test_other_counties_skip_district_requests(self):
         # None still means the lookup does not apply to this county.
         with patch("main.requests.get") as mock_get:
-            self.assertIsNone(main.slc_libs(-90.5, 38.3, "Jefferson County"))
-            self.assertIsNone(main.jeffco_schools(-90.3, 38.5, "St. Louis County"))
+            self.assertIsNone(main.slc_libs(-90.5, 38.3, "Jefferson County", "MO"))
+            self.assertIsNone(main.jeffco_schools(-90.3, 38.5, "St. Louis County", "MO"))
             mock_get.assert_not_called()
 
 
