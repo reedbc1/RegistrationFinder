@@ -8,6 +8,10 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.append(str(PROJECT_DIR))
 import main
 
+"""
+Test addresses with identical county names to MO counties but
+different states to make sure they return 'Ineligible' patron types.
+"""
 
 class TestState(unittest.TestCase):
 
