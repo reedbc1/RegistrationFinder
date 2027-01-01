@@ -8,7 +8,7 @@ from urllib3.exceptions import ReadTimeoutError
 
 
 class TestLookupTimeout(unittest.TestCase):
-    # This matches the tuple returned by goog_geocode and sends the lookup down
+    # This matches the tuple returned by _goog_geocode and sends the lookup down
     # the Missouri path where ArcGIS can look up both a county and a district.
     geocoded = (
         -90.298,
@@ -99,7 +99,7 @@ class TestLookupTimeout(unittest.TestCase):
             # mock returns the response and the app checks its HTTP status.
             with (
                 self.subTest(upstream_status=upstream_status),
-                patch("main.goog_geocode", return_value=self.geocoded),
+                patch("main._goog_geocode", return_value=self.geocoded),
                 patch("main.requests.get", return_value=upstream, side_effect=error) as request,
                 patch("main.time.sleep") as sleep,
             ):
@@ -150,7 +150,7 @@ class TestLookupTimeout(unittest.TestCase):
 
         with (
             patch("main.time.monotonic", clock),
-            patch("main.goog_geocode", side_effect=geocode),
+            patch("main._goog_geocode", side_effect=geocode),
             patch("main.requests.get", side_effect=arcgis_get) as request,
             patch("main.time.sleep", side_effect=advance_clock) as sleep,
         ):
@@ -175,7 +175,7 @@ class TestLookupTimeout(unittest.TestCase):
 
         with (
             patch("main.time.monotonic", clock),
-            patch("main.goog_geocode", side_effect=geocode),
+            patch("main._goog_geocode", side_effect=geocode),
             patch("main.requests.get") as request,
         ):
             self.assert_timeout_page(self.submit_lookup())
@@ -198,7 +198,7 @@ class TestLookupTimeout(unittest.TestCase):
 
         with (
             patch("main.time.monotonic", clock),
-            patch("main.goog_geocode", side_effect=geocode),
+            patch("main._goog_geocode", side_effect=geocode),
             patch("main.requests.get", side_effect=arcgis_get) as request,
             patch("main.time.sleep") as sleep,
         ):

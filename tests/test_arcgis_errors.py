@@ -40,9 +40,9 @@ class TestArcGISErrors(unittest.TestCase):
         # The district lookups need their matching county to reach the HTTP
         # request; otherwise they return None without examining a response.
         cases = (
-            ("arcgis_county", partial(main.arcgis_county, -90.5, 38.3)),
-            ("slc_libs", partial(main.slc_libs, -90.3, 38.5, "St. Louis County", "MO")),
-            ("jeffco_schools", partial(main.jeffco_schools, -90.5, 38.3, "Jefferson County", "MO")),
+            ("_arcgis_county", partial(main._arcgis_county, -90.5, 38.3)),
+            ("_slc_libs", partial(main._slc_libs, -90.3, 38.5, "St. Louis County", "MO")),
+            ("_jeffco_schools", partial(main._jeffco_schools, -90.5, 38.3, "Jefferson County", "MO")),
         )
 
         for name, lookup in cases:
@@ -83,7 +83,7 @@ class TestArcGISErrors(unittest.TestCase):
             }
         })
 
-        # This tuple has the same shape as goog_geocode's normal return value:
+        # This tuple has the same shape as _goog_geocode's normal return value:
         # longitude, latitude, formatted address, ZIP, city, and state.
         geocoded = (
             -90.5,
@@ -99,13 +99,13 @@ class TestArcGISErrors(unittest.TestCase):
         # even if the test fails or raises an exception.
         #
         # Patch the name where the code under test looks it up. address_lookup
-        # uses goog_geocode in main, so the target is "main.goog_geocode".
+        # uses _goog_geocode in main, so the target is "main._goog_geocode".
         # The real address_lookup and GIS lookup functions still execute.
         with (
-            # Every call to main.goog_geocode(...) returns our tuple instead
+            # Every call to main._goog_geocode(...) returns our tuple instead
             # of calling Google. The supplied address arguments do not affect
             # this mock's return value.
-            patch("main.goog_geocode", return_value=geocoded),
+            patch("main._goog_geocode", return_value=geocoded),
             # The GIS functions call requests.get through main.requests.
             # Replacing it prevents real HTTP requests during this test.
             patch(
@@ -113,7 +113,7 @@ class TestArcGISErrors(unittest.TestCase):
                 # With a list, side_effect returns the next item on each call:
                 # 1. county lookup -> county_response
                 # 2. school lookup -> school_response
-                # slc_libs makes no request for Jefferson County.
+                # _slc_libs makes no request for Jefferson County.
                 # An unexpected third call would exhaust the list and raise
                 # StopIteration, helping reveal an unexpected request.
                 side_effect=[county_response, school_response],
@@ -129,7 +129,7 @@ class TestArcGISErrors(unittest.TestCase):
             with self.assertRaises(ValueError):
                 submission.address_lookup(
                     # None stands in for the Google Maps client. It is safe
-                    # here because goog_geocode is patched and never uses it.
+                    # here because _goog_geocode is patched and never uses it.
                     None, "2606 Seckman Rd", "63052"
                 )
 
@@ -140,11 +140,11 @@ class TestArcGISResponseValidation(unittest.TestCase):
     # Binding arguments here lets Pylance check each function call separately,
     # rather than combining different argument types inside the test loops.
     lookup_cases = (
-        ("arcgis_county", partial(main.arcgis_county, -90.5, 38.3), "NAME", "jefferson county",
+        ("_arcgis_county", partial(main._arcgis_county, -90.5, 38.3), "NAME", "jefferson county",
          "Jefferson County"),
-        ("slc_libs", partial(main.slc_libs, -90.3, 38.5, "St. Louis County", "MO"), "LIBRARY_DISTRICT",
+        ("_slc_libs", partial(main._slc_libs, -90.3, 38.5, "St. Louis County", "MO"), "LIBRARY_DISTRICT",
          "ST LOUIS COUNTY", ["St Louis County", "Resident", "St. Louis County"]),
-        ("jeffco_schools", partial(main.jeffco_schools, -90.5, 38.3, "Jefferson County", "MO"), "Name", "Fox", "Fox"),
+        ("_jeffco_schools", partial(main._jeffco_schools, -90.5, 38.3, "Jefferson County", "MO"), "Name", "Fox", "Fox"),
     )
 
     def test_malformed_responses_raise_value_error(self):
@@ -211,8 +211,8 @@ class TestArcGISResponseValidation(unittest.TestCase):
     def test_other_counties_skip_district_requests(self):
         # None still means the lookup does not apply to this county.
         with patch("main.requests.get") as mock_get:
-            self.assertIsNone(main.slc_libs(-90.5, 38.3, "Jefferson County", "MO"))
-            self.assertIsNone(main.jeffco_schools(-90.3, 38.5, "St. Louis County", "MO"))
+            self.assertIsNone(main._slc_libs(-90.5, 38.3, "Jefferson County", "MO"))
+            self.assertIsNone(main._jeffco_schools(-90.3, 38.5, "St. Louis County", "MO"))
             mock_get.assert_not_called()
 
 

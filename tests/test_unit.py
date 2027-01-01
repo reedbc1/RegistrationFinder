@@ -27,7 +27,7 @@ class TestFunctions(unittest.TestCase):
         time.sleep(1)
 
     def test_goog_geocode(self):
-        result = main.goog_geocode(gmaps, '4444 Weber Rd.', '63123')
+        result = main._goog_geocode(gmaps, '4444 Weber Rd.', '63123')
         test_case = (
             -90.2980178, 38.5509335, 
             '4444 WEBER RD, ST LOUIS, MO 63123', 
@@ -38,29 +38,29 @@ class TestFunctions(unittest.TestCase):
         self.assertEqual(result, test_case)
 
     def test_format_address(self):
-        result = main.format_address('4444 Weber Rd, St. Louis, MO 63123, USA')
+        result = main._format_address('4444 Weber Rd, St. Louis, MO 63123, USA')
         test_case = '4444 WEBER RD, ST LOUIS, MO 63123'
         self.assertEqual(result, test_case)
     
     def test_arcgis_county(self):
         lng = -90.29801780366506
         lat = 38.55106772021733
-        result = main.arcgis_county(lng, lat)
+        result = main._arcgis_county(lng, lat)
         test_case = 'St. Louis County'
         self.assertEqual(result, test_case)
 
     def test_check_county(self):
-        result = main.check_county('Warren County', 'MO')
+        result = main._check_county('Warren County', 'MO')
         test_case = ['Warren County', 'Reciprocal']
         self.assertEqual(result, test_case)
 
     def test_slc_libs(self):
-        result = main.slc_libs(lng = -90.2980285287216, lat = 38.55093349998459, county = 'St. Louis County', state = 'MO')
+        result = main._slc_libs(lng = -90.2980285287216, lat = 38.55093349998459, county = 'St. Louis County', state = 'MO')
         test_case = ['St Louis County', 'Resident', 'St. Louis County']
         self.assertEqual(result, test_case)
 
     def test_jeffco_schools(self):
-        result = main.jeffco_schools(lng = -90.5096530409488, lat = 38.311159280927086, county = 'Jefferson County', state = 'MO')
+        result = main._jeffco_schools(lng = -90.5096530409488, lat = 38.311159280927086, county = 'Jefferson County', state = 'MO')
         test_case = 'Fox'
         self.assertEqual(result, test_case)
 
@@ -83,7 +83,7 @@ class TestRetryDecorator(unittest.TestCase):
                     attempts = 0
                     error = self.make_http_error(status_code)
 
-                    @main.retry(
+                    @main._retry(
                         max_attempts=2,
                         delay=1,
                         exceptions=(requests.exceptions.HTTPError,),
@@ -106,7 +106,7 @@ class TestRetryDecorator(unittest.TestCase):
         attempts = 0
         error = self.make_http_error(404)
 
-        @main.retry(
+        @main._retry(
             max_attempts=3,
             delay=1,
             exceptions=(requests.exceptions.HTTPError,),
@@ -128,7 +128,7 @@ class TestRetryDecorator(unittest.TestCase):
         attempts = 0
         error = self.make_http_error(503)
 
-        @main.retry(
+        @main._retry(
             max_attempts=3,
             delay=1,
             backoff=2,
@@ -159,7 +159,7 @@ class TestRetryDecorator(unittest.TestCase):
                     attempts = 0
                     error = exception_type("Temporary request failure")
 
-                    @main.retry(
+                    @main._retry(
                         max_attempts=2,
                         delay=1,
                         exceptions=retryable_exceptions,
@@ -182,7 +182,7 @@ class TestRetryDecorator(unittest.TestCase):
         attempts = 0
         error = ValueError("Unexpected failure")
 
-        @main.retry(
+        @main._retry(
             max_attempts=3,
             delay=1,
             exceptions=(

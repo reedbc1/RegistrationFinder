@@ -22,7 +22,7 @@ OC_PATH = DATA_PATH / "OtherCounties.csv"
 MUNICIPAL_PATH = DATA_PATH / "MunicipalLibraries.json"
 
 
-def get_oc_list():
+def _get_oc_list():
     """Get list of dictionaries from OtherCounties.csv."""
     oc_list = []
     with open(OC_PATH) as csvfile:
@@ -31,8 +31,7 @@ def get_oc_list():
     return oc_list
 
 
-def get_oc_dict(oc_list):
-    # TODO: Make keys a tuple of county and state.
+def _get_oc_dict(oc_list):
     """Convert oc_list into a dictionary where the keys are a tuple of the county and state."""
     oc_dict = {}
     for item in oc_list:
@@ -42,11 +41,10 @@ def get_oc_dict(oc_list):
         oc_dict[key] = item
         del oc_dict[key]["County"]
         del oc_dict[key]["State"]
-
     return oc_dict
 
 
-def get_municipal_set():
+def _get_municipal_set():
     """Create set of municipal libraries for membership testing."""
     with open(MUNICIPAL_PATH) as f:
         municipal_list = json.load(f)
@@ -55,9 +53,9 @@ def get_municipal_set():
 
 
 # Variables for membership testing.
-oc_list = get_oc_list()
-oc_dict = get_oc_dict(oc_list)
-municipal_set = get_municipal_set()
+oc_list = _get_oc_list()
+oc_dict = _get_oc_dict(oc_list)
+municipal_set = _get_municipal_set()
 
 # status codes to retry
 CODES_TO_RETRY = [408, 425, 429, 500, 502, 503, 504]
@@ -87,13 +85,13 @@ def _is_request_timeout(error: Exception | None) -> bool:
     )
 
 
-def retry(max_attempts=3, delay=1, backoff=1, exceptions=(Exception,)):
+def _retry(max_attempts=3, delay=1, backoff=1, exceptions=(Exception,)):
     """Retry transient failures with a delay bounded by an optional lookup deadline."""
 
-    def decorator(func):
+    def _decorator(func):
 
         @functools.wraps(func)
-        def wrapper(*args, **kwargs):
+        def _wrapper(*args, **kwargs):
             lookup_deadline = kwargs.get("lookup_deadline")
             current_delay = delay
 
@@ -123,9 +121,9 @@ def retry(max_attempts=3, delay=1, backoff=1, exceptions=(Exception,)):
                     time.sleep(current_delay)
                     current_delay *= backoff
 
-        return wrapper
+        return _wrapper
 
-    return decorator
+    return _decorator
 
 
 def get_gmaps_client():
@@ -140,7 +138,7 @@ def get_gmaps_client():
     )
 
 
-def goog_geocode(gmaps, address: str, zip: str) -> tuple:
+def _goog_geocode(gmaps, address: str, zip: str) -> tuple:
     """
     Get data from Google Geocoder API.
     Returns: (lng, lat, formatted_address, zip, city, state)
@@ -187,7 +185,7 @@ def goog_geocode(gmaps, address: str, zip: str) -> tuple:
     if google_address is None:
         raise ValueError("formatted_address not found in result.")
 
-    formatted_address = format_address(google_address)
+    formatted_address = _format_address(google_address)
 
     # Extract postal code
     zip_google: str | None = None
@@ -210,7 +208,7 @@ def goog_geocode(gmaps, address: str, zip: str) -> tuple:
     return lng, lat, formatted_address, zip_google, city, state
 
 
-def format_address(address: str) -> str:
+def _format_address(address: str) -> str:
     """
     Formats address from google geocoder.
     Example input: 4444 Weber Rd, St. Louis, MO 63123, USA
@@ -222,7 +220,7 @@ def format_address(address: str) -> str:
     )
 
 
-@retry(
+@_retry(
     max_attempts=2,
     delay=0.5,
     exceptions=(
@@ -246,7 +244,7 @@ def _arcgis_get(
     return response
 
 
-def arcgis_request(lng: float, lat: float, *, lookup_deadline: float | None = None):
+def _arcgis_request(lng: float, lat: float, *, lookup_deadline: float | None = None):
     url: str = "https://services.arcgis.com/P3ePLMYs2RVChkJx/ArcGIS/rest/services/USA_Census_Counties/FeatureServer/0/query"
 
     params: dict = {
@@ -263,7 +261,7 @@ def arcgis_request(lng: float, lat: float, *, lookup_deadline: float | None = No
     return _arcgis_get(url, params, lookup_deadline=lookup_deadline)
 
 
-def validate_arcgis_response(response: requests.Response, field_name: str) -> str:
+def _validate_arcgis_response(response: requests.Response, field_name: str) -> str:
     """Return the first feature's required text field, or raise ValueError.
 
     Callers check the HTTP status before calling this function. A successful
@@ -299,20 +297,20 @@ def validate_arcgis_response(response: requests.Response, field_name: str) -> st
     return value.strip()
 
 
-def arcgis_county(lng: float, lat: float, *, lookup_deadline: float | None = None) -> str:
+def _arcgis_county(lng: float, lat: float, *, lookup_deadline: float | None = None) -> str:
     """
     Return the county name, or raise ValueError if the response cannot resolve it.
     Example output: St. Louis County
     """
 
-    response = arcgis_request(lng, lat, lookup_deadline=lookup_deadline)
+    response = _arcgis_request(lng, lat, lookup_deadline=lookup_deadline)
 
-    county_name = validate_arcgis_response(response, "NAME")
+    county_name = _validate_arcgis_response(response, "NAME")
     # Capitalize first letter of every word.
     return county_name.title()
 
 
-def check_county(county: str, state: str) -> list[str] | None:
+def _check_county(county: str, state: str) -> list[str] | None:
     """
     Check for counties with reciprocal or non-resident
     patron codes. Does not include St. Louis County and 
@@ -335,7 +333,7 @@ def check_county(county: str, state: str) -> list[str] | None:
     return [geo_code, patron_code]
 
 
-def slc_libs(
+def _slc_libs(
     lng: float, lat: float, county: str, state: str, *, lookup_deadline: float | None = None
 ) -> list[str] | None:
     """
@@ -361,7 +359,7 @@ def slc_libs(
 
         response = _arcgis_get(url, params, lookup_deadline=lookup_deadline)
 
-        library = validate_arcgis_response(response, "LIBRARY_DISTRICT")
+        library = _validate_arcgis_response(response, "LIBRARY_DISTRICT")
 
         if library.lower() == "st louis county":
             geo_code: str = "St Louis County"
@@ -383,7 +381,7 @@ def slc_libs(
         return None
 
 
-def jeffco_schools(
+def _jeffco_schools(
     lng: float, lat: float, county: str, state: str, *, lookup_deadline: float | None = None
 ) -> str | None:
     """
@@ -409,7 +407,7 @@ def jeffco_schools(
 
         response = _arcgis_get(url, params, lookup_deadline=lookup_deadline)
 
-        return validate_arcgis_response(response, "Name")
+        return _validate_arcgis_response(response, "Name")
 
     else:
         return None
@@ -447,13 +445,13 @@ class AddressDetails:
         """
 
         lookup_deadline = time.monotonic() + LOOKUP_TIMEOUT_SECONDS
-        lng, lat, self.address, zip, city, state = goog_geocode(gmaps, address, zip)
+        lng, lat, self.address, zip, city, state = _goog_geocode(gmaps, address, zip)
         _remaining_lookup_time(lookup_deadline)
         if None in [lng, lat, self.address, zip, city, state]:
             raise ValueError("Google geocoder failed to find all address details")
 
         # identify county using arcgis API.
-        self.county: str = arcgis_county(lng, lat, lookup_deadline=lookup_deadline)
+        self.county: str = _arcgis_county(lng, lat, lookup_deadline=lookup_deadline)
 
         """
         Step 2:
@@ -463,7 +461,7 @@ class AddressDetails:
         if city.upper() == "WASHINGTON" and state.upper() == "MO":
             self.geo_code: str = "Washington Public Library"
             self.patron_code: str = "Reciprocal"
-            return self.display_data()
+            return self._display_data()
 
         """
         Step 3:
@@ -471,12 +469,12 @@ class AddressDetails:
         that has reciprocal or non-resident status. 
         If true, set geo code and patron type and return results.
         """
-        lookup_county: list[str] | None = check_county(self.county, state)
+        lookup_county: list[str] | None = _check_county(self.county, state)
 
         if lookup_county:
             self.geo_code: str = lookup_county[0]
             self.patron_code: str = lookup_county[1]
-            return self.display_data()
+            return self._display_data()
 
         """
         Step: 4
@@ -484,7 +482,7 @@ class AddressDetails:
         If true, find the correct geo code and patron type
         Returns library, geo code, and patron type.
         """
-        lookup_library: list[str] | None = slc_libs(
+        lookup_library: list[str] | None = _slc_libs(
             lng, lat, self.county, state, lookup_deadline=lookup_deadline
         )
 
@@ -492,14 +490,14 @@ class AddressDetails:
             self.geo_code: str = lookup_library[0]
             self.patron_code: str = lookup_library[1]
             self.library: str = lookup_library[2]
-            return self.display_data()
+            return self._display_data()
 
         """
         Step 5.
         Check if address is in Jefferson County.
         If true, set school, geo code, and patron type and return.
         """
-        self.school: str | None = jeffco_schools(
+        self.school: str | None = _jeffco_schools(
             lng, lat, self.county, state, lookup_deadline=lookup_deadline
         )
 
@@ -512,7 +510,7 @@ class AddressDetails:
             else:
                 self.patron_code: str = "Non-Resident"
 
-            return self.display_data()
+            return self._display_data()
 
         """
         Step 6.
@@ -521,9 +519,9 @@ class AddressDetails:
         """
         self.geo_code: str = "Ineligible"
         self.patron_code: str = "Ineligible"
-        return self.display_data()
+        return self._display_data()
 
-    def display_data(self) -> dict:
+    def _display_data(self) -> dict:
         """
         Called by self.address_lookup
         Returns relevant details for address depending on location:

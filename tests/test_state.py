@@ -29,8 +29,8 @@ class TestState(unittest.TestCase):
         )
 
         with (
-            patch("main.goog_geocode", return_value=geocoded),
-            patch("main.arcgis_county", return_value="Franklin County"),
+            patch("main._goog_geocode", return_value=geocoded),
+            patch("main._arcgis_county", return_value="Franklin County"),
             patch(
                 "main.requests.get",
                 side_effect=AssertionError("Unexpected ArcGIS request"),
@@ -56,8 +56,8 @@ class TestState(unittest.TestCase):
         district_response.json.return_value = {"features": []}
 
         with (
-            patch("main.goog_geocode", return_value=geocoded),
-            patch("main.arcgis_county", return_value="St. Louis County"),
+            patch("main._goog_geocode", return_value=geocoded),
+            patch("main._arcgis_county", return_value="St. Louis County"),
             patch("main.requests.get", return_value=district_response),
         ):
             submission = main.AddressDetails()
@@ -82,8 +82,8 @@ class TestState(unittest.TestCase):
         school_response.json.return_value = {"features": []}
 
         with (
-            patch("main.goog_geocode", return_value=geocoded),
-            patch("main.arcgis_county", return_value="Jefferson County"),
+            patch("main._goog_geocode", return_value=geocoded),
+            patch("main._arcgis_county", return_value="Jefferson County"),
             patch("main.requests.get", return_value=school_response) as mock_get,
         ):
             submission = main.AddressDetails()
