@@ -6,7 +6,7 @@ from flask import Flask, abort, render_template, request
 from flask_caching import Cache
 from markupsafe import escape
 
-from main import AddressDetails, get_gmaps_client
+from main import AddressDetails, LookupTimeoutError, get_gmaps_client
 
 load_dotenv()
 
@@ -68,7 +68,12 @@ def lookup_address():
 
         # fix params = params
         return render_template('result.html', params=[street_safe, zip_safe], result=result)
-    
+
+    except LookupTimeoutError as exc:
+        logger.warning("Address lookup timed out. %s", exc)
+        return render_template(
+            "error.html", error="The address lookup took too long. Please try again."
+        ), 504
     except Exception:
         logger.exception("An error occurred.")
         return render_template('error.html', error="Address not found."), 500
