@@ -4,10 +4,13 @@ import json
 import logging
 import os
 import time
+from math import inf
 from pathlib import Path
 
 import googlemaps
 import requests
+from urllib3.exceptions import ReadTimeoutError
+from urllib3.util import Timeout
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -58,28 +61,56 @@ municipal_set = get_municipal_set()
 
 # status codes to retry
 CODES_TO_RETRY = [408, 425, 429, 500, 502, 503, 504]
+LOOKUP_TIMEOUT_SECONDS = 20
+ARCGIS_ATTEMPT_TIMEOUT_SECONDS = 5
+
+
+class LookupTimeoutError(requests.exceptions.Timeout):
+    """An upstream service timed out or the lookup ran out of time."""
+
+
+def _remaining_lookup_time(lookup_deadline: float | None) -> float:
+    if lookup_deadline is None:
+        return inf
+
+    remaining = lookup_deadline - time.monotonic()
+    if remaining <= 0:
+        raise LookupTimeoutError("Address lookup deadline exceeded.")
+    return remaining
+
+
+def _is_request_timeout(error: Exception | None) -> bool:
+    # Requests wraps a timeout while reading the response body as a connection error.
+    return isinstance(error, requests.exceptions.Timeout) or (
+        isinstance(error, requests.exceptions.ConnectionError)
+        and isinstance(error.__context__, ReadTimeoutError)
+    )
 
 
 def retry(max_attempts=3, delay=1, backoff=1, exceptions=(Exception,)):
-    """Define decorator function for retries if APIs time out."""
+    """Retry transient failures with a delay bounded by an optional lookup deadline."""
 
     def decorator(func):
 
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
-
+            lookup_deadline = kwargs.get("lookup_deadline")
             current_delay = delay
 
             for attempt in range(1, max_attempts + 1):
                 try:
                     return func(*args, **kwargs)
                 except exceptions as e:
+                    remaining = _remaining_lookup_time(lookup_deadline)
                     if isinstance(e, requests.exceptions.HTTPError) and e.response.status_code not in CODES_TO_RETRY:
                         raise
 
                     if attempt == max_attempts:
                         logger.error("Max retries reached for %s", func.__name__)
                         raise
+
+                    if current_delay >= remaining:
+                        raise LookupTimeoutError("No time left for an upstream retry.") from e
 
                     logger.warning(
                         "Attempt %s failed for %s: %s. Retrying in %ss",
@@ -100,8 +131,13 @@ def retry(max_attempts=3, delay=1, backoff=1, exceptions=(Exception,)):
 def get_gmaps_client():
     """Initialize Google Maps client."""
     api_key = os.getenv("GOOGLE_MAPS_API_KEY")
-    gmaps = googlemaps.Client(key=api_key)
-    return gmaps
+    return googlemaps.Client(
+        key=api_key,
+        connect_timeout=2,
+        read_timeout=3,
+        retry_timeout=1,
+        retry_over_query_limit=False,
+    )
 
 
 def goog_geocode(gmaps, address: str, zip: str) -> tuple:
@@ -112,8 +148,11 @@ def goog_geocode(gmaps, address: str, zip: str) -> tuple:
 
     try:
         data: list = gmaps.geocode(address + " " + zip)
-
     except Exception as e:
+        if isinstance(e, googlemaps.exceptions.Timeout) or _is_request_timeout(
+            getattr(e, "base_exception", e)
+        ):
+            raise LookupTimeoutError("Google geocoding timed out.") from e
         raise RuntimeError("Google Geocoder API call was unsuccessful.") from e
 
     if len(data) == 0:
@@ -183,9 +222,31 @@ def format_address(address: str) -> str:
     )
 
 
-@retry(max_attempts=3, delay=1, backoff=2, exceptions=(requests.exceptions.Timeout, requests.exceptions.ConnectionError,
-                                                       requests.exceptions.HTTPError))
-def arcgis_request(lng: float, lat: float):
+@retry(
+    max_attempts=2,
+    delay=0.5,
+    exceptions=(
+        requests.exceptions.Timeout,
+        requests.exceptions.ConnectionError,
+        requests.exceptions.HTTPError,
+    ),
+)
+def _arcgis_get(
+    url: str, params: dict, *, lookup_deadline: float | None = None
+) -> requests.Response:
+    attempt_timeout = min(ARCGIS_ATTEMPT_TIMEOUT_SECONDS, _remaining_lookup_time(lookup_deadline))
+    try:
+        response = requests.get(url, params=params, timeout=Timeout(total=attempt_timeout, connect=2))
+    except requests.exceptions.RequestException as e:
+        if _is_request_timeout(e):
+            raise LookupTimeoutError("ArcGIS lookup timed out.") from e
+        raise
+    _remaining_lookup_time(lookup_deadline)
+    response.raise_for_status()
+    return response
+
+
+def arcgis_request(lng: float, lat: float, *, lookup_deadline: float | None = None):
     url: str = "https://services.arcgis.com/P3ePLMYs2RVChkJx/ArcGIS/rest/services/USA_Census_Counties/FeatureServer/0/query"
 
     params: dict = {
@@ -199,10 +260,7 @@ def arcgis_request(lng: float, lat: float):
         "f": "json",
     }
 
-    response = requests.get(url, params=params, timeout=(3, 10))
-    response.raise_for_status()
-
-    return response
+    return _arcgis_get(url, params, lookup_deadline=lookup_deadline)
 
 
 def validate_arcgis_response(response: requests.Response, field_name: str) -> str:
@@ -241,13 +299,13 @@ def validate_arcgis_response(response: requests.Response, field_name: str) -> st
     return value.strip()
 
 
-def arcgis_county(lng: float, lat: float) -> str:
+def arcgis_county(lng: float, lat: float, *, lookup_deadline: float | None = None) -> str:
     """
     Return the county name, or raise ValueError if the response cannot resolve it.
     Example output: St. Louis County
     """
 
-    response = arcgis_request(lng, lat)
+    response = arcgis_request(lng, lat, lookup_deadline=lookup_deadline)
 
     county_name = validate_arcgis_response(response, "NAME")
     # Capitalize first letter of every word.
@@ -277,9 +335,9 @@ def check_county(county: str, state: str) -> list[str] | None:
     return [geo_code, patron_code]
 
 
-@retry(max_attempts=3, delay=1, backoff=2, exceptions=(requests.exceptions.Timeout, requests.exceptions.ConnectionError,
-                                                       requests.exceptions.HTTPError))
-def slc_libs(lng: float, lat: float, county: str, state: str) -> list[str] | None:
+def slc_libs(
+    lng: float, lat: float, county: str, state: str, *, lookup_deadline: float | None = None
+) -> list[str] | None:
     """
     Checks for library district if county is St. Louis County.
     Raises ValueError if the response cannot resolve the library district.
@@ -301,8 +359,7 @@ def slc_libs(lng: float, lat: float, county: str, state: str) -> list[str] | Non
             "f": "json",
         }
 
-        response = requests.get(url, params=params, timeout=(3, 10))
-        response.raise_for_status()
+        response = _arcgis_get(url, params, lookup_deadline=lookup_deadline)
 
         library = validate_arcgis_response(response, "LIBRARY_DISTRICT")
 
@@ -326,9 +383,9 @@ def slc_libs(lng: float, lat: float, county: str, state: str) -> list[str] | Non
         return None
 
 
-@retry(max_attempts=3, delay=1, backoff=2, exceptions=(requests.exceptions.Timeout, requests.exceptions.ConnectionError,
-                                                       requests.exceptions.HTTPError))
-def jeffco_schools(lng: float, lat: float, county: str, state: str) -> str | None:
+def jeffco_schools(
+    lng: float, lat: float, county: str, state: str, *, lookup_deadline: float | None = None
+) -> str | None:
     """
     Checks for school district if county is Jefferson County.
     Raises ValueError if the response cannot resolve the school district.
@@ -350,8 +407,7 @@ def jeffco_schools(lng: float, lat: float, county: str, state: str) -> str | Non
             "f": "json",
         }
 
-        response = requests.get(url, params=params, timeout=(3, 10))
-        response.raise_for_status()
+        response = _arcgis_get(url, params, lookup_deadline=lookup_deadline)
 
         return validate_arcgis_response(response, "Name")
 
@@ -383,7 +439,6 @@ class AddressDetails:
         Determine patron code, geographic code, and other relevant information
         depending on location.
         """
-
         """
         Step 1:
         Use Google Geocoding API to validate address and get coords. 
@@ -391,12 +446,14 @@ class AddressDetails:
         Raise exception if details cannot be found from the address and zip.
         """
 
+        lookup_deadline = time.monotonic() + LOOKUP_TIMEOUT_SECONDS
         lng, lat, self.address, zip, city, state = goog_geocode(gmaps, address, zip)
+        _remaining_lookup_time(lookup_deadline)
         if None in [lng, lat, self.address, zip, city, state]:
             raise ValueError("Google geocoder failed to find all address details")
 
         # identify county using arcgis API.
-        self.county: str = arcgis_county(lng, lat)
+        self.county: str = arcgis_county(lng, lat, lookup_deadline=lookup_deadline)
 
         """
         Step 2:
@@ -427,7 +484,9 @@ class AddressDetails:
         If true, find the correct geo code and patron type
         Returns library, geo code, and patron type.
         """
-        lookup_library: list[str] | None = slc_libs(lng, lat, self.county, state)
+        lookup_library: list[str] | None = slc_libs(
+            lng, lat, self.county, state, lookup_deadline=lookup_deadline
+        )
 
         if lookup_library:
             self.geo_code: str = lookup_library[0]
@@ -440,7 +499,9 @@ class AddressDetails:
         Check if address is in Jefferson County.
         If true, set school, geo code, and patron type and return.
         """
-        self.school: str | None = jeffco_schools(lng, lat, self.county, state)
+        self.school: str | None = jeffco_schools(
+            lng, lat, self.county, state, lookup_deadline=lookup_deadline
+        )
 
         if self.school:
             self.geo_code = "Jefferson County"
